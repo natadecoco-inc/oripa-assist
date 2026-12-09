@@ -6,7 +6,7 @@
   if (location.hostname !== 'pos.mycalinks.com') { alert('マイカ（pos.mycalinks.com）を開いてから押してください'); return; }
   var old = document.getElementById('ndk-kaitori-host'); if (old) old.remove();
 
-  var VERSION = '2026-11-22 版AP';
+  var VERSION = '2026-12-09 版AQ';
   var GAS = 'https://script.google.com/macros/s/AKfycbwXHuu-X3L0qzJhvaszEIm-1xdeNIqJACQ0uM7mz5Q0hvwfdF9IuQiTKr3qmscNVmnhcQ/exec';
   var FB_URL = 'https://script.google.com/macros/s/AKfycbwl-ZCZ1LyefvSzEGkBEpTFTuFyvW0p-AYye6jBWaLP9t7-bC9_Owfeh4jKScNkFys6Fw/exec';
   var SHORT = { 322: '柏', 323: '津田沼', 324: '松戸', 325: '横浜', 326: '中野', 327: '町田', 328: '千葉中央', 390: '通販', 409: 'お台場' };
@@ -172,6 +172,7 @@
     renderDetail();
   }
 
+  function lineTxt(ap) { return ap.line >= 1e7 ? '承認は任意（必要なら本部に依頼できます）' : yen(ap.line) + '以上'; } // 買取設定で承認ラインを99,999,999にした人＝承認は任意
   function approvalLine() {
     var c = S.config || {}, st = (c.staff || {})[N(S.staff).replace(/\s/g, '')] || (c.staff || {})[String(S.staff).replace(/\s+/g, '')];
     if (st) return { line: st, why: S.staff + 'さんの承認ライン' };
@@ -487,10 +488,10 @@
     $('#body').innerHTML =
       '<div class="acts" style="margin-top:0"><button class="b g s" id="back">← 一覧にもどる</button></div>' +
       '<div class="top"><div class="card"><div class="sub">受付 ' + esc(t.reception_number || '') + '　' + hm(t.updated_at || t.created_at) + '　' + (t.status === 'draft' ? '査定中' : '完了') + (S.cust ? '　' + esc(S.cust) + ' 様' : '') + '</div><div class="big">' + yen(t.total_price) + '</div></div>' +
-      (apSt === '承認' ? '<div class="card apok"><div class="sub">' + esc(ap.why) + '：' + yen(ap.line) + '以上</div><div class="big">✅ 本部が承認しました</div><div class="sub">' + esc(ri.by || '') + '</div></div>'
-        : apSt === '承認待ち' ? '<div class="card apwait"><div class="sub">' + esc(ap.why) + '：' + yen(ap.line) + '以上</div><div class="big">⏳ 本部の承認待ち</div></div>'
-        : apSt === '差し戻し' ? '<div class="card need"><div class="sub">' + esc(ap.why) + '：' + yen(ap.line) + '以上</div><div class="big">↩️ 差し戻されました</div></div>'
-        : '<div class="card' + (need ? ' need' : '') + '"><div class="sub">' + esc(ap.why) + '：' + yen(ap.line) + '以上</div><div class="big">' + (need ? '本部承認が必要です' : '承認は不要です') + '</div></div>') +
+      (apSt === '承認' ? '<div class="card apok"><div class="sub">' + esc(ap.why) + '：' + lineTxt(ap) + '</div><div class="big">✅ 本部が承認しました</div><div class="sub">' + esc(ri.by || '') + '</div></div>'
+        : apSt === '承認待ち' ? '<div class="card apwait"><div class="sub">' + esc(ap.why) + '：' + lineTxt(ap) + '</div><div class="big">⏳ 本部の承認待ち</div></div>'
+        : apSt === '差し戻し' ? '<div class="card need"><div class="sub">' + esc(ap.why) + '：' + lineTxt(ap) + '</div><div class="big">↩️ 差し戻されました</div></div>'
+        : '<div class="card' + (need ? ' need' : '') + '"><div class="sub">' + esc(ap.why) + '：' + lineTxt(ap) + '</div><div class="big">' + (need ? '本部承認が必要です' : '承認は不要です') + '</div></div>') +
       '<div class="card"><div class="sub">チェック結果</div><div class="big">' + (red.length ? '<span style="color:#c8102e">🚨 ' + red.length + '</span> ' : '') + (flags.length - red.length ? '⚠️ ' + (flags.length - red.length) : '') + (!flags.length ? '<span style="color:#15803d">問題なし</span>' : '') + '</div></div></div>' +
       st +
       (flags.length ? '<div class="warns">' + flags.map(function (f) { return '<div class="w ' + f.lv + '">' + (f.lv === 'red' ? '🚨 ' : '⚠️ ') + esc(f.t) + '<div class="d">' + esc(f.d) + '</div></div>'; }).join('') + '</div>' : '') +
