@@ -142,7 +142,7 @@
   document.body.appendChild(host);
   var root = host.attachShadow({ mode: 'open' });
   root.innerHTML = '<style>' + CSS() + '</style><div class="wrap"><div class="win">' +
-    '<div class="hd"><div class="ttl">' + (ALL ? '全店オリパ作成（TikTok・通販）' : 'オリパ作成アシスト') + ' <span style="font-size:11px;color:#e8c23a;font-weight:700">2026-11-26 版CL</span></div>' + (ALL ? '<div class="store" id="allst">全店の在庫</div>' : '<div class="store"><label>店舗 <select id="store"></select></label></div>') +
+    '<div class="hd"><div class="ttl">' + (ALL ? '全店オリパ作成（TikTok・通販）' : 'オリパ作成アシスト') + ' <span style="font-size:11px;color:#e8c23a;font-weight:700">2026-12-09 版CM</span></div>' + (ALL ? '<div class="store" id="allst">全店の在庫</div>' : '<div class="store"><label>店舗 <select id="store"></select></label></div>') +
     (ALL ? '' : '<div class="tabs"><button data-tab="make" class="on">新しく作る</button><button data-tab="refill">補充する</button></div>') +
     '<button class="x" id="close" title="閉じる">×</button></div>' +
     '<div class="bd" id="body"><div class="msg">読み込み中…</div></div></div></div>';
@@ -2035,7 +2035,7 @@
       '.kpiraw{margin-top:6px;background:#fdecea}.kpiraw b{color:#c0392b}',
       '.kpi b{display:block;font-size:16px}.kpi span{font-size:10px;color:#777}',
       '.top{display:flex;justify-content:center}',
-      '.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}',
+      '.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}@media (min-width:900px){.cards{grid-template-columns:repeat(10,minmax(0,1fr))}}', // 横は10枚（狭い画面は自動）
       '.cd{background:none;border:0;padding:0;text-align:left;font-family:inherit;color:inherit}',
       '.cd .im{position:relative;aspect-ratio:5/7;background:#eee;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center}',
       '.cd .im.duo{gap:2px}.cd .im.duo img{width:50%;height:auto;object-fit:contain}.settag{position:absolute;right:4px;bottom:4px;background:#2952a3;color:#fff;font-size:11px;font-weight:800;padding:2px 6px;border-radius:5px}',
@@ -2044,10 +2044,10 @@
       '.cd img{width:100%;height:100%;object-fit:contain;background:#fff}',
       '.cd.big{width:150px}.cd.big .nm{font-size:12px;font-weight:700}',
       '.noimg{font-size:10px;color:#666;padding:4px;text-align:center}',
-      '.cnt{position:absolute;right:3px;bottom:3px;background:#1d1d22;color:#fff;font-size:11px;font-weight:800;padding:1px 5px;border-radius:5px}',
+      '.cnt{position:absolute;right:3px;bottom:3px;background:#1d1d22;color:#fff;font-size:17px;font-weight:900;padding:2px 8px;border-radius:7px;line-height:1.3}', // 枠ごとの口数（×2など）を大きく
       '.role{position:absolute;left:3px;top:3px;font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;background:#fff;color:#1d1d22;border:1px solid #ccc}',
       '.r-TOP{background:#e8c23a;border-color:#e8c23a}.r-大当たり{background:#c8102e;color:#fff;border-color:#c8102e}.r-ラストワン{background:#1d6b3a;color:#fff;border-color:#1d6b3a}',
-      '.sec{display:flex;flex-direction:column;gap:6px}.sech{font-weight:800;font-size:13px;border-left:4px solid #c8102e;padding-left:7px}.sech span{font-weight:700;font-size:11px;color:#888;margin-left:8px}',
+      '.sec{display:flex;flex-direction:column;gap:6px}.sech{font-weight:800;font-size:13px;border-left:4px solid #c8102e;padding-left:7px}.sech span{font-weight:800;font-size:14px;color:#444;margin-left:8px}',
       '.addrow{display:flex;justify-content:flex-start}.addc{min-height:150px}',
       '.nm{font-size:10.5px;line-height:1.25;margin-top:3px;max-height:2.6em;overflow:hidden}',
       '.pr{font-size:11px;font-weight:800}.cs{font-size:10px;color:#888}',
