@@ -427,6 +427,8 @@
   function label(p) { return fullName(p) + (condName(p) ? '［' + condName(p) + '］' : '') + (p.is_active ? '' : '（非表示）') + '　在庫' + (p.stock_number || 0); }
   function chip(r) {
     if (!r.use) return '<span class="chip sk">移さない</span>';
+    var ng = r.pick && needGrade(r);
+    if (ng) return ng.spec ? '<span class="chip ch">🆕 ' + esc(ng.grade) + 'を作る</span>' : '<span class="chip ng">❌ ' + esc(ng.grade) + 'なし</span>';
     if (r.err && (!r.pick || r.st !== 'ok')) return '<span class="chip ng" title="' + esc(r.err) + '">⚠️ 検索失敗</span>';
     if (!r.pick) return '<span class="chip ng">❌ 見つからない</span>';
     return r.st === 'ok' ? '<span class="chip ok">✅ 一致</span>' : '<span class="chip ch">⚠️ 確認</span>';
