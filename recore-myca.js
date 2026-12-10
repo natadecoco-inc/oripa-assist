@@ -401,6 +401,8 @@
       var nm0 = norm(top.display_name || ''), others = row.cands.filter(function (p) { return p.item_id !== top.item_id && norm(p.display_name || '') === nm0; });
       if (others.length && packHit(pt, top) <= 0) row.st = 'ch';
     }
+    // RECOREのカテゴリが「鑑定品」なのに名前に鑑定（PSA10など）が書かれていない → 自動では確定しない
+    if (/鑑定/.test(g.cat || '') && !pt.grade) { row.st = 'ch'; row.gradeUnknown = true; }
     // 鑑定品なのにマイカに同じ鑑定の商品が無いとき：素体を自動では確定しない（登録時に《PSA10》などの商品を作る）
     if (pt.grade && top && gradeOfP(top) !== pt.grade) {
       var base = row.cands.filter(function (p) { return !gradeOfP(p); })[0];
@@ -498,6 +500,7 @@
           '<td>' + (r.cands.length ? '<div style="display:flex;gap:6px;align-items:center"><select class="pick">' + opts + '</select>' +
             (r.use && r.pick && r.st !== 'ok' ? '<button class="s okb" style="background:#16a34a;color:#fff;white-space:nowrap">これでOK</button>' : '') + '</div>'
             : '<span class="mut">候補が出ませんでした。下の欄で探してください</span>') +
+          (r.use && r.gradeUnknown ? '<div class="msg w" style="margin:6px 0 0;padding:6px 10px">RECOREでは「鑑定品」ですが、名前に鑑定の種類（PSA10など）がありません。実物を見て、鑑定品の商品を選んでください</div>' : '') +
           (function () { var ng = r.use && needGrade(r); if (!ng) return ''; return ng.spec
             ? '<div class="msg w" style="margin:6px 0 0;padding:6px 10px">🆕 マイカに《' + esc(ng.grade) + '》の商品がまだ無いので、登録するときに作ります（上で選んだカードの' + esc(ng.grade) + 'として）。カードが合っているか確認して「これでOK」を押してください</div>'
             : '<div class="msg e" style="margin:6px 0 0;padding:6px 10px">' + esc(S.storeName) + 'のマイカに特殊状態「' + esc(ng.grade) + '」がありません。マイカの設定で特殊状態を追加してから、もう一度照合してください（素体では登録しません）</div>'; })() +
