@@ -594,6 +594,7 @@
         if (!ex) { await api('POST', '/store/' + S.sid + '/item/' + r.pick.item_id + '/product', { condition_option_id: Number(condA), specialty_id: ng.spec.id }); ex = await find(); }
         if (!ex) throw new Error('《' + ng.grade + '》' + (r.pick.display_name || '') + ' の商品を作れませんでした');
         made[key] = ex;
+        (S.createdGraded = S.createdGraded || []).push('《' + ng.grade + '》' + (r.pick.display_name || fullName(r.pick)) + '（いまの販売価格 ' + yen(ex.sell_price) + '）');
       }
       r.pick = made[key]; r.st = 'ok';
     }
@@ -604,8 +605,8 @@
     var use = S.rows.filter(function (r) { return r.use && r.pick; });
     var mkRows = use.filter(function (r) { var ng = needGrade(r); return ng && ng.spec; });
     if (mkRows.length) {
-      if (!confirm('マイカにまだ無い鑑定品の商品を ' + mkRows.length + '行分作ってから登録します。\n' + mkRows.map(function (r) { return '・《' + needGrade(r).grade + '》' + (r.pick.display_name || fullName(r.pick)); }).join('\n') + '\nよろしいですか？')) return;
-      S.busy = true; $('#reg').disabled = true;
+      if (!confirm('マイカにまだ無い鑑定品の商品を ' + mkRows.length + '行分作ってから登録します。\n' + mkRows.map(function (r) { return '・《' + needGrade(r).grade + '》' + (r.pick.display_name || fullName(r.pick)); }).join('\n') + '\n※新しく作った商品の販売価格は素体と同じ値段になります。登録のあとで販売価格を入れてください。\nよろしいですか？')) return;
+      S.busy = true; $('#reg').disabled = true; S.createdGraded = [];
       try { await createGradedProducts(mkRows); } catch (e) { S.busy = false; alert(e.message); drawTable(); return; }
       S.busy = false;
     }
@@ -639,7 +640,8 @@
       var dn = lsGet(LS_DONE, {}); dn[S.data.code] = { id: sid, store: S.storeName, at: new Date().toLocaleString('ja-JP') }; lsSet(LS_DONE, dn);
       try { sessionStorage.removeItem('ndk_rm_data'); } catch (e) { }
       S.busy = false;
-      body('<div class="msg s">✅ ' + esc(S.storeName) + 'のマイカに登録しました（入荷 #' + sid + '・' + lines.length + '商品・' + yen(tot) + '）。\n発注管理の「納品済み」で確認できます。</div>');
+      body('<div class="msg s">✅ ' + esc(S.storeName) + 'のマイカに登録しました（入荷 #' + sid + '・' + lines.length + '商品・' + yen(tot) + '）。\n発注管理の「納品済み」で確認できます。</div>' +
+        ((S.createdGraded || []).length ? '<div class="msg w"><b>⚠️ 販売価格を入れてください</b>\n新しく作った鑑定品の商品は、販売価格が素体と同じ値段のままです。値札を出す前に、販売値付けツールかマイカで販売価格を入れてください。\n' + S.createdGraded.map(esc).join('\n') + '</div>' : ''));
       foot('<span class="sp"></span><button id="ok2">閉じる</button>');
       $('#ok2').onclick = function () { host.remove(); location.reload(); };
     } catch (e) {
