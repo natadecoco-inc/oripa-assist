@@ -3,10 +3,11 @@
  *  ① RECOREの宅配買取ケース画面で押す → ケースの買取商品を読み、マイカの「発注管理」を新しいタブで開く（データはURLの#に入れて渡す）
  *  ② 開いたマイカの画面でもう一度押す → 移す先（横浜／中野）を選び、商品をマイカの商品に照合 → 確認して「マイカに登録」
  *     登録は今の手作業と同じ「入荷（仕入先＝初期在庫、仕入値＝RECOREの買取単価・税込）」を作って、そのまま納品まで行う。
+ * マイカに無い商品（サプライなど）は、その行で「🆕 マイカに新しく作る」を選ぶと、登録のときに商品マスタを作ってから入れる（版G・外山さん要望）。
  * RECOREには何も書き込まない。マイカへの書き込みは「マイカに登録」を押したときだけ。 */
 (function () {
   'use strict';
-  var VERSION = '2026-12-10 版F';
+  var VERSION = '2026-12-12 版G';
   var FB_URL = 'https://script.google.com/macros/s/AKfycbwl-ZCZ1LyefvSzEGkBEpTFTuFyvW0p-AYye6jBWaLP9t7-bC9_Owfeh4jKScNkFys6Fw/exec';
   var FB_TOOL = 'RECORE→マイカ在庫移し';
   var MYCA_URL = 'https://pos.mycalinks.com/auth/arrival';
@@ -151,6 +152,10 @@
     var cats = cat.itemCategories || cat.categories || cat.data || cat || [];
     S.cond = {};       // condition_option_id → {name, cat}
     (Array.isArray(cats) ? cats : []).forEach(function (c) { (c.condition_options || []).forEach(function (o) { S.cond[o.id] = { name: o.display_name, cat: c.display_name }; }); });
+    // 新しく作るときに選べるカテゴリ（POS機能用・オリパ・福袋・買取保証などは除く）
+    S.cats = (Array.isArray(cats) ? cats : []).filter(function (c) { return !c.deleted && !c.hidden && !/POS機能|オリパ|福袋|買取保証|バンドル/.test(c.display_name); })
+      .map(function (c) { return { id: c.id, name: c.display_name, conds: (c.condition_options || []).filter(function (o) { return !o.deleted; }).map(function (o) { return o.display_name; }) }; });
+    try { var gj = await api('GET', '/store/' + S.sid + '/item/genre'); var gl = (gj.itemGenres || []).filter(function (x) { return !x.deleted; }); S.genreId = gl.length ? gl[0].id : null; } catch (e) { S.genreId = null; }
     var sup = await api('GET', '/store/' + S.sid + '/stocking/supplier?take=-1');
     var s = (sup.data || []).filter(function (x) { return x.display_name === SUPPLIER_NAME; })[0];
     if (!s) throw new Error(S.storeName + 'のマイカに仕入先「' + SUPPLIER_NAME + '」がありません');
@@ -168,7 +173,7 @@
   /* この行は「鑑定品の商品を作って登録」が必要か。必要なら {spec}（specがnullならその店に特殊状態が無い） */
   function needGrade(r) {
     var pt = parseTitle(r.g.t);
-    if (!pt.grade || !r.pick || gradeOfP(r.pick) === pt.grade) return null;
+    if (r.mk || !pt.grade || !r.pick || gradeOfP(r.pick) === pt.grade) return null;
     if (gradeOfP(r.pick)) return null;   // 別の鑑定（PSA9など）を手で選んだときはそのまま
     return { grade: pt.grade, spec: specFor(pt.grade) };
   }
@@ -427,6 +432,7 @@
   function label(p) { return fullName(p) + (condName(p) ? '［' + condName(p) + '］' : '') + (p.is_active ? '' : '（非表示）') + '　在庫' + (p.stock_number || 0); }
   function chip(r) {
     if (!r.use) return '<span class="chip sk">移さない</span>';
+    if (r.mk) return '<span class="chip ch" style="background:#dbeafe;color:#1e40af">🆕 新しく作る</span>';
     var ng = r.pick && needGrade(r);
     if (ng) return ng.spec ? '<span class="chip ch">🆕 ' + esc(ng.grade) + 'を作る</span>' : '<span class="chip ng">❌ ' + esc(ng.grade) + 'なし</span>';
     if (r.err && (!r.pick || r.st !== 'ok')) return '<span class="chip ng" title="' + esc(r.err) + '">⚠️ 検索失敗</span>';
@@ -489,6 +495,64 @@
     r.msg = l.length + '件見つかりました。上の一覧から正しい商品（状態も）を選んでください' + (l.length > 60 ? '（多いので上位60件。言葉を足すとしぼれます）' : '');
     r.open = true;
   }
+  /* ---------- マイカに無い商品を新しく作る（版G） ---------- */
+  function catBy(name) { return (S.cats || []).filter(function (c) { return c.name === name; })[0]; }
+  function mkDefaults(r) {
+    var pt = parseTitle(r.g.t), s = nfkc(r.g.t);
+    var cn = pt.box ? 'ボックス' : /デッキ(?!シールド|ケース|ホルダー)/.test(s) && !/サプライ|スリーブ|シールド/.test(s) ? 'デッキ（販売）' : 'サプライ';
+    var c = catBy(cn) || catBy('サプライ') || catBy('その他') || (S.cats || [])[0] || {};
+    var want = condWanted(r.g).other;
+    var cond = (c.conds || []).indexOf(want) >= 0 ? want : ((c.conds || []).indexOf('中古') >= 0 ? '中古' : (c.conds || [])[0] || '');
+    var name = s.replace(/^\s*(サプライ|ストレージ|トレーナーズ)\s*[【\[]?\s*[@＠]\s*\d+\s*[】\]]?\s*/, '').replace(/\s+/g, ' ').trim();
+    return { name: name, catId: c.id, cond: cond, sell: '' };
+  }
+  function mkBox(r) {
+    var m = r.mk, c = (S.cats || []).filter(function (x) { return x.id === m.catId; })[0] || { conds: [] };
+    return '<div class="mk" style="border:1px solid #93c5fd;background:#eff6ff;border-radius:8px;padding:8px;margin-top:4px">' +
+      '<div style="font-weight:700;color:#1e40af;margin-bottom:6px">🆕 ' + esc(S.storeName) + 'のマイカに新しい商品を作って入れます</div>' +
+      '<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:center">' +
+      '<span>商品名</span><input class="mkn" value="' + esc(m.name) + '">' +
+      '<span>カテゴリ</span><select class="mkc">' + (S.cats || []).map(function (x) { return '<option value="' + x.id + '"' + (x.id === m.catId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' +
+      '<span>状態</span><select class="mks">' + c.conds.map(function (x) { return '<option' + (x === m.cond ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
+      '<span>販売価格</span><span><input class="mkp" type="number" min="0" style="width:120px" value="' + esc(m.sell) + '" placeholder="あとで入れる"> 円</span>' +
+      '</div><div class="mut" style="margin-top:4px">同じ名前の商品がマイカに無いか、上の検索で先に確かめてください。ジャンルは「ポケモン」で作ります。</div>' +
+      '<button class="s mkx" style="margin-top:6px">やめる（既存の商品から選ぶ）</button></div>';
+  }
+  async function createNewItems(rows) {
+    var made = {};
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], m = r.mk;
+      var key = m.catId + '|' + nfkc(m.name).trim();
+      if (!made[key]) {
+        var bodyObj = { display_name: m.name.trim(), category_id: Number(m.catId), order_number: 0, is_buy_only: false, allow_auto_print_label: true, allow_round: true, infinite_stock: false, tablet_allowed: true };
+        if (S.genreId) bodyObj.genre_id = S.genreId;
+        if (Number(m.sell) > 0) bodyObj.sell_price = Number(m.sell);
+        var itemId = null, res = null;
+        // 同じ名前・同じカテゴリの商品がもうあればそれを使う（二重に作らない）
+        try { var ej = await api('GET', '/store/' + S.sid + '/item?display_name=' + encodeURIComponent(m.name.trim()) + '&take=50'); var ex = (ej.items || []).filter(function (x) { return nfkc(x.display_name).trim() === nfkc(m.name).trim() && x.category_id === Number(m.catId) && x.status !== 'HIDDEN' && !x.deleted; })[0]; if (ex) itemId = ex.id; } catch (e) { }
+        var r0 = itemId ? { ok: true, status: 200, text: async function () { return ''; } } : await fetch('/api/store/' + S.sid + '/item', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyObj), credentials: 'include' });
+        var tx = await r0.text(); try { res = tx ? JSON.parse(tx) : null; } catch (e) { }
+        if (r0.status === 409 && res && res.duplicateCandidates && res.duplicateCandidates.length) {
+          throw new Error('「' + m.name + '」はマイカに似た商品があるため作れませんでした：' + res.duplicateCandidates.slice(0, 3).map(function (d) { return d.display_name || d.displayNameWithMeta || d.id; }).join('／') + '\nその行の検索でその商品を探して選んでください。');
+        }
+        if (!r0.ok) throw new Error('「' + m.name + '」を作れませんでした：' + ((res && (res.error || res.message)) || ('HTTP ' + r0.status)));
+        itemId = itemId || res && (res.id || (res.item && res.item.id) || (res.data && res.data.id) || (res.items && res.items[0] && res.items[0].id));
+        var prods = [];
+        for (var t = 0; t < 5 && !prods.length; t++) {
+          if (!itemId) { var sj = await api('GET', '/store/' + S.sid + '/item?display_name=' + encodeURIComponent(m.name.trim()) + '&take=20'); var hit = (sj.items || []).filter(function (x) { return nfkc(x.display_name) === nfkc(m.name.trim()) && x.category_id === Number(m.catId); }).sort(function (a, b) { return b.id - a.id; })[0]; itemId = hit && hit.id; }
+          if (itemId) { var pj = await api('GET', '/store/' + S.sid + '/product?item_id=' + itemId + '&take=20'); prods = (pj.products || []).filter(function (p) { return !p.deleted; }); }
+          if (!prods.length) await new Promise(function (ok) { setTimeout(ok, 1000); });
+        }
+        if (!prods.length) throw new Error('「' + m.name + '」は作りましたが、商品（状態ごと）が見つかりませんでした。マイカの商品マスタを確認してください。');
+        made[key] = prods;
+        if (!(r0.status === 200 && !res)) (S.createdNew = S.createdNew || []).push(m.name + (Number(m.sell) > 0 ? '（販売価格 ' + yen(m.sell) + '）' : '（販売価格 未入力）'));
+      }
+      var ps = made[key];
+      r.pick = ps.filter(function (p) { return condName(p) === m.cond; })[0] || ps[0];
+      r.st = 'ok'; r.mk = null;
+    }
+    return Object.keys(made).length;
+  }
   function drawTable() {
     var d = S.data;
     var html = '<div class="row"><span>RECOREケース <b>' + esc(d.code) + '</b> → <b style="color:#c8102e">' + esc(S.storeName) + 'のマイカ</b>（仕入先：' + SUPPLIER_NAME + '）</span><span class="sp"></span><button class="s" id="back">移す先を変える</button></div>' +
@@ -499,7 +563,7 @@
         var opts = r.cands.map(function (p) { return '<option value="' + p.id + '"' + (r.pick && r.pick.id === p.id ? ' selected' : '') + '>' + esc(label(p)) + '</option>'; }).join('');
         return '<tr class="' + (r.use ? '' : 'off') + '" data-i="' + r.i + '"><td><input type="checkbox" class="use"' + (r.use ? ' checked' : '') + '></td>' +
           '<td>' + esc(g.t) + (g.nt ? '<div class="mut">' + esc(g.nt) + '</div>' : '') + '</td><td>' + esc(g.gr) + '</td><td class="n">' + g.q + '</td><td class="n">' + yen(g.u) + '</td>' +
-          '<td>' + (r.cands.length ? '<div style="display:flex;gap:6px;align-items:center"><select class="pick">' + opts + '</select>' +
+          '<td>' + (r.use && r.mk ? mkBox(r) + '</td><td>' + chip(r) + '</td></tr>' : '') + (r.use && r.mk ? '' : (r.cands.length ? '<div style="display:flex;gap:6px;align-items:center"><select class="pick">' + opts + '</select>' +
             (r.use && r.pick && r.st !== 'ok' ? '<button class="s okb" style="background:#16a34a;color:#fff;white-space:nowrap">これでOK</button>' : '') + '</div>'
             : '<span class="mut">候補が出ませんでした。下の欄で探してください</span>') +
           (r.use && r.gradeUnknown ? '<div class="msg w" style="margin:6px 0 0;padding:6px 10px">RECOREでは「鑑定品」ですが、名前に鑑定の種類（PSA10など）がありません。実物を見て、鑑定品の商品を選んでください</div>' : '') +
@@ -507,7 +571,9 @@
             ? '<div class="msg w" style="margin:6px 0 0;padding:6px 10px">🆕 マイカに《' + esc(ng.grade) + '》の商品がまだ無いので、登録するときに作ります（上で選んだカードの' + esc(ng.grade) + 'として）。カードが合っているか確認して「これでOK」を押してください</div>'
             : '<div class="msg e" style="margin:6px 0 0;padding:6px 10px">' + esc(S.storeName) + 'のマイカに特殊状態「' + esc(ng.grade) + '」がありません。マイカの設定で特殊状態を追加してから、もう一度照合してください（素体では登録しません）</div>'; })() +
           (r.use && r.cands.length ? imgBox(r) : '') +
-          (r.use ? searchBox(r) : '') + '</td><td>' + chip(r) + '</td></tr>';
+          (r.use ? searchBox(r) : '') +
+          (r.use && S.cats && S.cats.length && (!r.pick || r.st !== 'ok') ? '<div><button class="s mkb" style="margin-top:4px;background:#dbeafe;color:#1e40af">🆕 マイカに無いので新しく作る</button></div>' : '') +
+          '</td><td>' + chip(r) + '</td></tr>');
       }).join('') + '</tbody></table>';
     body(html);
     drawFoot();
@@ -526,6 +592,16 @@
           r.pick = gr.rep; r.st = 'ok'; r.err = ''; drawTable();
         };
       });
+      var mkb = tr.querySelector('.mkb');
+      if (mkb) mkb.onclick = function () { r.mk = mkDefaults(r); drawTable(); };
+      if (r.mk) {
+        var mkn = tr.querySelector('.mkn'), mkc = tr.querySelector('.mkc'), mks = tr.querySelector('.mks'), mkp = tr.querySelector('.mkp');
+        if (mkn) mkn.oninput = function () { r.mk.name = mkn.value; drawFoot(); };
+        if (mkc) mkc.onchange = function () { r.mk.catId = Number(mkc.value); var c = (S.cats || []).filter(function (x) { return x.id === r.mk.catId; })[0] || { conds: [] }; if (c.conds.indexOf(r.mk.cond) < 0) r.mk.cond = c.conds.indexOf('中古') >= 0 ? '中古' : c.conds[0] || ''; drawTable(); };
+        if (mks) mks.onchange = function () { r.mk.cond = mks.value; };
+        if (mkp) mkp.oninput = function () { r.mk.sell = mkp.value; };
+        var mkx = tr.querySelector('.mkx'); if (mkx) mkx.onclick = function () { r.mk = null; drawTable(); };
+      }
       var okb = tr.querySelector('.okb');
       if (okb) okb.onclick = function () { r.st = 'ok'; r.err = ''; drawTable(); };
       var tg = tr.querySelector('.tg');
@@ -547,15 +623,16 @@
     var use = S.rows.filter(function (r) { return r.use; });
     var tot = use.reduce(function (a, r) { return a + r.g.u * r.g.q; }, 0);
     var cnt = use.reduce(function (a, r) { return a + r.g.q; }, 0);
-    var bad = use.filter(function (r) { return !r.pick; }).length;
-    var chk = use.filter(function (r) { return r.pick && r.st !== 'ok'; }).length;
+    var nNew = use.filter(function (r) { return r.mk; }).length;
+    var bad = use.filter(function (r) { return !r.pick && !r.mk; }).length + use.filter(function (r) { return r.mk && !(r.mk.name || '').trim(); }).length;
+    var chk = use.filter(function (r) { return !r.mk && r.pick && r.st !== 'ok'; }).length;
     var skipTot = S.rows.filter(function (r) { return !r.use; }).reduce(function (a, r) { return a + r.g.u * r.g.q; }, 0);
-    var noSpec = use.filter(function (r) { var ng = needGrade(r); return ng && !ng.spec; }).length;
-    var mk = use.filter(function (r) { var ng = needGrade(r); return ng && ng.spec; }).length;
+    var noSpec = use.filter(function (r) { var ng = !r.mk && needGrade(r); return ng && !ng.spec; }).length;
+    var mk = use.filter(function (r) { var ng = !r.mk && needGrade(r); return ng && ng.spec; }).length;
     bad += noSpec;
     foot('<span class="tot">登録する仕入値合計 ' + yen(tot) + '（' + use.length + '行・' + cnt + '点）</span>' +
       '<span class="mut">RECORE合計 ' + yen(S.data.total) + (skipTot ? '／移さない分 ' + yen(skipTot) : '') + '</span>' +
-      (bad ? '<span class="chip ng">' + (noSpec ? '特殊状態なし・' : '') + '商品未選択 ' + bad + '行</span>' : '') + (mk ? '<span class="chip ch">🆕 鑑定品の商品を作る ' + mk + '行</span>' : '') + (chk ? '<span class="chip ch">⚠️ 未確認 ' + chk + '行</span>' : '') +
+      (bad ? '<span class="chip ng">' + (noSpec ? '特殊状態なし・' : '') + '商品未選択 ' + bad + '行</span>' : '') + (mk ? '<span class="chip ch">🆕 鑑定品の商品を作る ' + mk + '行</span>' : '') + (nNew ? '<span class="chip ch" style="background:#dbeafe;color:#1e40af">🆕 新しく作る ' + nNew + '行</span>' : '') + (chk ? '<span class="chip ch">⚠️ 未確認 ' + chk + '行</span>' : '') +
       '<span class="sp"></span><button class="p" id="reg"' + (bad || chk || !use.length ? ' disabled' : '') + '>' + esc(S.storeName) + 'のマイカに登録</button>');
     var b = $('#reg'); if (b) b.onclick = register;
   }
@@ -602,6 +679,14 @@
   }
   async function register() {
     if (S.busy) return;
+    var newRows = S.rows.filter(function (r) { return r.use && r.mk; });
+    S.createdNew = [];
+    if (newRows.length) {
+      if (!confirm(S.storeName + 'のマイカに、新しい商品を ' + newRows.length + '行分作ってから登録します。\n' + newRows.map(function (r) { var c = (S.cats || []).filter(function (x) { return x.id === r.mk.catId; })[0] || {}; return '・' + r.mk.name + '［' + (c.name || '') + '／' + r.mk.cond + '］'; }).join('\n') + '\nよろしいですか？')) return;
+      S.busy = true; $('#reg').disabled = true;
+      try { await createNewItems(newRows); } catch (e) { S.busy = false; alert(e.message); drawTable(); return; }
+      S.busy = false;
+    }
     var use = S.rows.filter(function (r) { return r.use && r.pick; });
     var mkRows = use.filter(function (r) { var ng = needGrade(r); return ng && ng.spec; });
     if (mkRows.length) {
@@ -641,6 +726,7 @@
       try { sessionStorage.removeItem('ndk_rm_data'); } catch (e) { }
       S.busy = false;
       body('<div class="msg s">✅ ' + esc(S.storeName) + 'のマイカに登録しました（入荷 #' + sid + '・' + lines.length + '商品・' + yen(tot) + '）。\n発注管理の「納品済み」で確認できます。</div>' +
+ ((S.createdNew || []).length ? '<div class="msg w"><b>🆕 新しく作った商品</b>\n販売価格が未入力のものは、値札を出す前にマイカで販売価格を入れてください。\n' + S.createdNew.map(esc).join('\n') + '</div>' : '') +
         ((S.createdGraded || []).length ? '<div class="msg w"><b>⚠️ 販売価格を入れてください</b>\n新しく作った鑑定品の商品は、販売価格が素体と同じ値段のままです。値札を出す前に、販売値付けツールかマイカで販売価格を入れてください。\n' + S.createdGraded.map(esc).join('\n') + '</div>' : ''));
       foot('<span class="sp"></span><button id="ok2">閉じる</button>');
       $('#ok2').onclick = function () { host.remove(); location.reload(); };
