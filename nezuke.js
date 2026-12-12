@@ -16,7 +16,7 @@
   try { if (window.__ndkNezukeStop) window.__ndkNezukeStop(); } catch (e) { } // 前に開いたツールの承認チェックを止める（二重に反映・印刷しないように）
   var old = document.getElementById('ndk-nezuke-host'); if (old) old.remove();
 
-  var VERSION = '2026-12-05 版R';
+  var VERSION = '2026-12-12 版S';
   var GAS = 'https://script.google.com/macros/s/AKfycbwXHuu-X3L0qzJhvaszEIm-1xdeNIqJACQ0uM7mz5Q0hvwfdF9IuQiTKr3qmscNVmnhcQ/exec';
   var FB_URL = 'https://script.google.com/macros/s/AKfycbwl-ZCZ1LyefvSzEGkBEpTFTuFyvW0p-AYye6jBWaLP9t7-bC9_Owfeh4jKScNkFys6Fw/exec';
   var RUSH = 'https://natadecoco-rush.natadecoco-05d.workers.dev/?key=3cea41f2ef3ea5d87917a267&q=';
@@ -307,7 +307,7 @@
     for (var i = 0; i < count; i++) lp.pushQueue({ template: 'product', data: pid, meta: { isFirstStock: i === 0 && stock === count, isManual: true } });
   }
   function wantLabel() { var v = store('ndk_nezuke_label'); return v == null ? true : !!v; }
-  function lineNeed(c) { return !!(!c.state && !c.loading && c.price > 0 && (c.price !== c.now || c.forceAp) && needApproval(c)); } // 承認が必要な行（薄い黄色）
+  function lineNeed(c) { return !!(!c.state && !c.loading && c.price > 0 && (c.price !== c.now || c.forceAp || c.price >= LINE) && needApproval(c)); } // 承認が必要な行（薄い黄色）
   // 5万円以上は必ず承認。ルールでは要らなくても「承認を取る」にチェックすれば承認を取れる（2026-12-02 雄司さん）
   function needApproval(c) { return !!c.forceAp || Math.max(c.price || 0, c.now) >= LINE; }
 
@@ -651,9 +651,10 @@
     else if (m != null && m < LOW_MARGIN) h += '<div class="st" style="background:#ffedd5;color:#9a3412">粗利が20%未満です（' + pct(m) + '）。この価格でよいか確認してください</div>';
     el.innerHTML = h;
   }
-  function targets() { return S.lines.filter(function (c) { return !c.state && !c.loading && c.price > 0 && (c.price !== c.now || c.forceAp); }); }
-  // 価格が今と同じカード：マイカは書きかえず、承認もいらない。ラベルだけ印刷する（買い取ったカードには値札が要るため）
-  function sameOnes() { return S.lines.filter(function (c) { return !c.state && !c.loading && c.price > 0 && c.price === c.now && !c.forceAp && c.qty > 0 && c.stock > 0 && !c.nolabel && $('#label').checked; }); }
+  // 2026-12-12 版S：価格が今と同じでも5万円以上なら承認に回す（承認なしでラベルだけ出ていた。千葉中央 兵藤さん 12/11）
+  function targets() { return S.lines.filter(function (c) { return !c.state && !c.loading && c.price > 0 && (c.price !== c.now || c.forceAp || c.price >= LINE); }); }
+  // 価格が今と同じカード（5万円未満）：マイカは書きかえず、承認もいらない。ラベルだけ印刷する（買い取ったカードには値札が要るため）
+  function sameOnes() { return S.lines.filter(function (c) { return !c.state && !c.loading && c.price > 0 && c.price === c.now && c.price < LINE && !c.forceAp && c.qty > 0 && c.stock > 0 && !c.nolabel && $('#label').checked; }); }
   function drawSum() {
     var t = targets(), ap = t.filter(needApproval), now = t.filter(function (c) { return !needApproval(c); });
     var bad = t.filter(function (c) { return !okPrice(c.price) || (c.cost && c.price < c.cost); }), busy = S.lines.some(function (c) { return c.loading; });
