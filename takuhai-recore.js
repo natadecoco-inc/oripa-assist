@@ -5,10 +5,10 @@
  * 見積書には一切書き込まない。RECOREへの入力は「入力する」を押したときだけ。 */
 (function () {
   'use strict';
-  var VERSION = '2026-12-01 版C';
+  var VERSION = '2026-12-12 版D';
   var GAS = 'https://script.google.com/macros/s/AKfycbzF8w_dSwEnHnzhNUna2Q3FV9G7-U2X4z4ijguvs3kFLLK61PHc-HUXOGFm3_ZbJraeuQ/exec';
   var FB_URL = 'https://script.google.com/macros/s/AKfycbwl-ZCZ1LyefvSzEGkBEpTFTuFyvW0p-AYye6jBWaLP9t7-bC9_Owfeh4jKScNkFys6Fw/exec';
-  var SITE_ITEMS = ['https://natadeccoco.github.io/kaitori-site/data/items.json'];
+  var SITE_ITEMS = ['https://kaitori.pokemon-card.shop/data/items.json'];   // 2026-12-12 買取サイトの今のアドレスに変更（古いアドレスは読めなくなっていた）
   var SINGLE_CAT = 34;             // ポケモン > シングル
   var GRADES = [[2, '中古A'], [7, '中古A-'], [3, '中古B'], [4, '中古C'], [5, '中古D'], [6, '未使用'], [1, '新品']];
   var HOST_ID = 'ndk-takuhai-host';
@@ -31,7 +31,11 @@
       .replace(/[\s　【】\[\]{}()（）「」『』〔〕<>・,、。:：]/g, '')
       .replace(/[‐－―ー−-]/g, '-');
   }
-  function cardNo(s) { var m = nfkc(s).match(/(\d{1,3})\s*\/\s*(\d{1,3})/); return m ? Number(m[1]) + '/' + Number(m[2]) : ''; }   // 008/076 と 8/76 を同じに扱う
+  function cardNo(s) {   // 008/076 と 8/76 を同じに扱う。2026-12-12 プロモの型番（001/SV-P・123/S-P など）も型番として読む
+    var t = nfkc(s), m = t.match(/(\d{1,3})\s*\/\s*(\d{1,3})(?!\d)/); if (m) return Number(m[1]) + '/' + Number(m[2]);
+    m = t.match(/(\d{1,3})\s*\/\s*([A-Za-z]{1,4}\d{0,2}[a-z]?\s*-\s*P)(?![A-Za-z])/i); return m ? Number(m[1]) + '/' + m[2].replace(/\s/g, '').toUpperCase() : '';
+  }
+  var SUPPLY = /スリーブ|デッキシールド|デッキケース|プレイマット|ローダー|ダメカン|サプライ/;   // カードではない商品（2026-12-12 シングルがデッキシールドで入った）
   function rawNo(s) { var m = nfkc(s).match(/(\d{1,3})\s*\/\s*(\d{1,3})/); return m ? m[1] + '/' + m[2] : ''; }
   /* 名前が合っているか：まるごと含む、または見積書の名前の言葉（シュリンクあり・旧裏などの飾りは除く）が全部RECOREの商品名に入っている */
   var DECOR = /^(シュリンク(あり|なし|付き|無し)?|旧裏|未開封|開封済み?|美品|box|パック|lv\.?\d+|\d+枚)$/i;
@@ -187,6 +191,8 @@
       var isPsa = /PSA|鑑定/.test(t);
       if (psa) { if (!new RegExp('PSA\\s*' + psa + '(?!\\d)', 'i').test(t)) return false; }
       else if (isPsa) return false;
+      // 見積書がカード（型番つき・PSA）なのに、スリーブやデッキシールドなどカード以外の商品は候補にしない
+      if ((no || psa) && !SUPPLY.test(nfkc(name)) && (SUPPLY.test(t) || (p.category && SUPPLY.test(nfkc(p.category.name || ''))))) return false;
       return true;
     });
     cands.forEach(function (p) {
@@ -222,8 +228,11 @@
     row.cands = cands.slice(0, 10);
     // 決め方（2026/12/1 横浜・寺田さんの意見）：合う候補が1つだけ→一致／名前も番号も合う候補が1つ→一致／
     // 同じ名前・同じ番号の候補が複数→確認／候補なし→新規登録
-    if (hit.length === 1) { row.pick = String(hit[0].id); row.how = 'auto'; }
-    else if (sure.length === 1 || (sure.length > 1 && sure[0]._score > sure[1]._score)) { row.pick = String(sure[0].id); row.how = 'auto'; }
+    // 2026/12/12 横浜・海老沢さんの意見：違う型番の商品やデッキシールドで入ることがあった。
+    // → 自動で「一致」にするのは、名前も型番も合う商品だけ。見積書に型番があるのに、同じ型番の商品がRECOREに無ければ新規登録にする
+    var sameNo = no ? cands.filter(function (p) { return cardNo(p.title) === no; }) : [];
+    if (sure.length === 1 || (sure.length > 1 && sure[0]._score > sure[1]._score)) { row.pick = String(sure[0].id); row.how = 'auto'; }
+    else if (no && !sameNo.length) { row.pick = 'new'; row.how = 'new'; }
     else if (cands.length) { row.pick = String(cands[0].id); row.how = 'choose'; }
     else { row.pick = 'new'; row.how = 'new'; }
     row.psa = psa; row.cno = no;
