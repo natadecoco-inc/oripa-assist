@@ -275,14 +275,15 @@ function kCheck(d) {
   if (!d.requester) return json({ ok: false, error: '名前を入れてください' });
   if (!d.store) return json({ ok: false, error: '店舗がわかりません' });
   var id = 'F' + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'MMdd-HHmmss') + '-' + Math.floor(Math.random() * 90 + 10);
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  // 12/13 ほかの処理がロックを長く持っていても、店の「確認」は止めない（5秒待って取れなければロックなしで記録する）
+  var lock = LockService.getScriptLock(), got = lock.tryLock(5000);
   try {
     var sh = kChkSheet();
     sh.appendRow([id, new Date(), d.store, d.reception || '', d.txId || '', d.requester, d.customer || '', Number(d.total) || 0, Number(d.rows) || 0, Number(d.points) || 0,
       Number(d.red) || 0, Number(d.yel) || 0, d.need ? '必要' : '不要', d.countChecked ? '確認済み' : '', d.paid ? '支払い後' : '支払い前',
       String(d.warnText || '').slice(0, 45000), String(d.text || '').slice(0, 45000)]);
     sh.getRange(sh.getLastRow(), 2).setNumberFormat('yyyy/MM/dd HH:mm'); sh.getRange(sh.getLastRow(), 8).setNumberFormat('#,##0"円"');
-  } finally { lock.releaseLock(); }
+  } finally { if (got) lock.releaseLock(); }
   return json({ ok: true, id: id });
 }
 
