@@ -30,7 +30,32 @@ function kdBook() {
 /* ---------- マイカの明細1行と買取表の照合（ツールの kaitori-check.js と同じ考え方） ---------- */
 function kdN(s) { return String(s == null ? '' : s).normalize('NFKC').toUpperCase().replace(/\s+/g, ''); }
 function kdBase(s) { return kdN(String(s || '').replace(/《[^》]*》/g, '').replace(/[（(][^）)]*[）)]\s*$/, '')).replace(/[・･]/g, ''); }
-function kdBoxKey(s) { return kdN(String(s || '').replace(/《[^》]*》/g, '').replace(/[（(][^）)]*[）)]/g, '')).replace(/BOX|ボックス|強化拡張パック|拡張パック|ハイクラスパック|シュリンク(無|なし|有|あり)?|【[^】]*】|[・･\-ー]/g, ''); }
+function kdBoxKey(s) { return kdN(String(s || '').replace(/《[^》]*》/g, '').replace(/[（(][^）)]*[）)]/g, '')).replace(/BOX|ボックス|強化拡張パック|拡張パック|ハイクラスパック|シュリンク(無|なし|有|あり)?|【[^】]*】|[・･\-ー]/g, '').replace(/[「」『』"“”]/g, ''); }
+
+// BOXの照合（12/13 横浜 海老沢さんの「ソード」BOXの件で直した）：①名前のかぎかっこ「」も外して比べる
+// ②マイカの名前に BOX があれば、買取表のパックの行（【未開封パック】）は使わない
+// ③マイカの名前が弾の名前だけ（BOX・デッキ・セット等が付かない）は「パック1袋」として、買取表のパックの行とだけ比べる（無ければ照合しない）
+var BOX_DESC = /デッキ|セット|スターター|コレクション|ギフト|プレミアム|ファイル|キット|缶|ケース|ボックス|BOX|ポケモンセンター|ポケセン|限定/i;
+function boxPackRow(n) { return /【[^】]*パック[^】]*】/.test(n) || /パック\s*$/.test(n); }
+function boxCenter(n) { return /ポケモンセンター|ポケセン|限定セット/.test(n); }
+function boxPick(dn, k, list, keyOf, unit) {
+  var hit = list.filter(function (r) { return keyOf(r) === k; });
+  if (!hit.length) hit = list.filter(function (r) { var a = keyOf(r), b = k; return a.length >= 3 && b.length >= 3 && Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.7 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); });
+  if (!hit.length) return hit;
+  if (/カードなし|空箱/.test(dn)) return []; // 中身なしの箱は比べない
+  var boxCond = /《\s*BOX状態/.test(dn); // 《BOX状態A-》などはBOX
+  var name = String(dn).replace(/《[^》]*》/g, '').replace(/[（(][^）)]*[）)]/g, '').replace(/強化拡張パック|拡張パック|ハイクラスパック/g, '');
+  if (boxCond || /BOX|ボックス/i.test(name)) hit = hit.filter(function (r) { return !boxPackRow(r.n); });
+  else if (/パック/.test(name)) hit = hit.filter(function (r) { return boxPackRow(r.n); }); // BOXの付かない「〇〇パック」＝パック1袋
+  else if (BOX_DESC.test(name)) { var d0 = hit.filter(function (r) { return !boxPackRow(r.n) && BOX_DESC.test(r.n); }); hit = d0.length ? d0 : hit.filter(function (r) { return !boxPackRow(r.n); }); }
+  else { // 弾の名前だけ＝パック1袋（BOXの価格とは比べない）。買取表にパックの行が無く、単価がBOX価格の3割以上のときだけBOXとして比べる
+    var pk = hit.filter(function (r) { return boxPackRow(r.n); }), bx = hit.filter(function (r) { return !boxPackRow(r.n) && r.y; });
+    hit = pk.length ? pk : (unit && bx.length && unit >= bx[0].y * 0.3 ? bx : []);
+  }
+  var c = boxCenter(dn), h3 = hit.filter(function (r) { return boxCenter(r.n) === c; }); if (h3.length) hit = h3;
+  return hit;
+}
+
 function kdHit(a, b) { return a && b && (a === b || (a.length >= 3 && b.indexOf(a) >= 0) || (b.length >= 3 && a.indexOf(b) >= 0)); }
 function kdIndex() {
   var I = { model: {}, name: {}, box: [] };
@@ -71,8 +96,7 @@ function kdJudge(I, l) {
   }
   if (isBox) {
     var k = kdBoxKey(dn), noShrink = /シュリンク(無|なし)/.test(dn);
-    var hit = I.box.filter(function (r) { return r.bk === k; });
-    if (!hit.length) hit = I.box.filter(function (r) { var a = r.bk, b = k; return a.length >= 3 && b.length >= 3 && Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.7 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); });
+    var hit = boxPick(dn, k, I.box, function (r) { return r.bk; }, unit);
     o.refs = hit.map(function (r) { return { r: r, y: noShrink && r.y2 != null ? r.y2 : r.y }; }).filter(function (x) { return x.y; });
   } else if (!(isPsa && psaM[1] !== '10')) {
     var bn = kdBase(nm), model = kdN(l.no), pack = kdN(l.exp), rar = kdN(l.rar);
