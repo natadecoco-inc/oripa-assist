@@ -1020,7 +1020,7 @@
   function syncFormInit(n) { if (S.vendOn) { if (S.vd) S.vd.init = n; } else if (S.packOn) { if (S.pk) S.pk.init = n; } else if (S.free && S.free.on) S.free.init = n; else if (S.form) S.form.init = n; } // 画面を描き直しても欄が戻らないように
   function initGap(pt) { return pt.init - slotsOf(pt); } // ＋：中身が足りない／－：中身が多い
   // 口数を指定の数にする（当たりはそのまま、下枠で増減）。在庫が足りないと中身が足りないまま（保存・承認はできない）
-  function changeInit(pt, n) { n = Math.max(1, Math.round(n)); var d = n - pt.init; setInit(pt, n); fixFiller(pt, d); recalc(pt); }
+  function changeInit(pt, n) { n = Math.max(1, Math.round(n)); var d = n - slotsOf(pt); setInit(pt, n); fixFiller(pt, d); recalc(pt); } // 今の中身との差だけ下枠を増減
   // 当たりを1枚減らした/増やした分（delta>0 で下枠を増やす）。中身に合わせるときは口数のほうを変える
   function adjustFiller(pt, delta) {
     if (!delta) return;
