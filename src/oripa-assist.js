@@ -142,7 +142,7 @@
   document.body.appendChild(host);
   var root = host.attachShadow({ mode: 'open' });
   root.innerHTML = '<style>' + CSS() + '</style><div class="wrap"><div class="win">' +
-    '<div class="hd"><div class="ttl">' + (ALL ? '全店オリパ作成（TikTok・通販）' : 'オリパ作成アシスト') + ' <span style="font-size:11px;color:#e8c23a;font-weight:700">2026-12-09 版CM</span></div>' + (ALL ? '<div class="store" id="allst">全店の在庫</div>' : '<div class="store"><label>店舗 <select id="store"></select></label></div>') +
+    '<div class="hd"><div class="ttl">' + (ALL ? '全店オリパ作成（TikTok・通販）' : 'オリパ作成アシスト') + ' <span style="font-size:11px;color:#e8c23a;font-weight:700">2026-12-14 版CN</span></div>' + (ALL ? '<div class="store" id="allst">全店の在庫</div>' : '<div class="store"><label>店舗 <select id="store"></select></label></div>') +
     (ALL ? '' : '<div class="tabs"><button data-tab="make" class="on">新しく作る</button><button data-tab="refill">補充する</button></div>') +
     '<button class="x" id="close" title="閉じる">×</button></div>' +
     '<div class="bd" id="body"><div class="msg">読み込み中…</div></div></div></div>';
@@ -1012,8 +1012,22 @@
     pt.edited = true;
     if (pt.appr) { pt.appr = null; pt.apprNote = '中身を変えたので、承認はやり直しです'; }
   }
-  // 当たりを1枚減らした/増やした分、下枠で口数を合わせる（delta>0 で下枠を増やす）
+  // 口数の決め方：follow＝中身（当たり＋下枠）に合わせて口数を変える（初期）／固定＝口数はそのままで下枠で合わせる（以前の動き）
+  function followInit() { try { return localStorage.getItem('ndk_oripa_initmode') !== 'fixed'; } catch (e) { return true; } }
+  function setFollowInit(on) { try { localStorage.setItem('ndk_oripa_initmode', on ? 'follow' : 'fixed'); } catch (e) { } }
+  function slotsOf(pt) { return pt.hits.reduce(function (s, h) { return s + (h.role === 'ラストワン' ? 0 : h.n); }, 0) + pt.filler.reduce(function (s, f) { return s + f.n; }, 0); }
+  function setInit(pt, n) { pt.init = Math.max(1, Math.round(n)); pt.rev = pt.price * pt.init; syncFormInit(pt.init); }
+  function syncFormInit(n) { if (S.vendOn) { if (S.vd) S.vd.init = n; } else if (S.packOn) { if (S.pk) S.pk.init = n; } else if (S.free && S.free.on) S.free.init = n; else if (S.form) S.form.init = n; } // 画面を描き直しても欄が戻らないように
+  function initGap(pt) { return pt.init - slotsOf(pt); } // ＋：中身が足りない／－：中身が多い
+  // 口数を指定の数にする（当たりはそのまま、下枠で増減）。在庫が足りないと中身が足りないまま（保存・承認はできない）
+  function changeInit(pt, n) { n = Math.max(1, Math.round(n)); var d = n - pt.init; setInit(pt, n); fixFiller(pt, d); recalc(pt); }
+  // 当たりを1枚減らした/増やした分（delta>0 で下枠を増やす）。中身に合わせるときは口数のほうを変える
   function adjustFiller(pt, delta) {
+    if (!delta) return;
+    if (followInit()) { setInit(pt, pt.init - delta); return; }
+    fixFiller(pt, delta);
+  }
+  function fixFiller(pt, delta) {
     if (!delta) return;
     if (delta > 0) {
       var f = pt.filler.slice().sort(function (a, b) { return b.n - a.n; })[0];
@@ -1107,6 +1121,7 @@
   // 下枠の手直し（全部の価格帯）：枚数を変える・入れ替える・外す・足す。口数は変えず、ほかの下枠で合わせる
   function fillAvail(pt, p) { return p.stock - usedIn(pt, p.id); }
   function takeFromOthers(pt, keep, n) { // ほかの下枠から n 口減らす（多いものから）。減らせた数を返す
+    if (followInit()) { setInit(pt, pt.init + n); return n; } // 中身に合わせる：ほかは減らさず口数を増やす
     var got = 0;
     pt.filler.filter(function (x) { return x !== keep; }).sort(function (a, b) { return b.n - a.n; }).forEach(function (x) { if (got < n) { var m = Math.min(n - got, x.n); x.n -= m; got += m; } });
     pt.filler = pt.filler.filter(function (x) { return x.n > 0 || x === keep; });
@@ -1114,6 +1129,7 @@
   }
   function giveToOthers(pt, keep, n) { // ほかの下枠を n 口増やす（いちばん多い下枠に。在庫が足りなければルールの下枠から）
     if (n <= 0) return;
+    if (followInit()) { setInit(pt, pt.init - n); return; } // 中身に合わせる：口数を減らす
     var o = pt.filler.filter(function (x) { return x !== keep && fillAvail(pt, x.p) >= n; }).sort(function (a, b) { return b.n - a.n; })[0];
     if (o) { o.n += n; return; }
     var lf = {}; S.inv.forEach(function (x) { lf[x.id] = fillAvail(pt, x); });
@@ -1146,10 +1162,10 @@
   }
   function openFillAdd(pi) {
     var pt = S.patterns[pi];
-    fillPicker(pi, '下枠に足すものを選ぶ（足した分、ほかの下枠が減ります）', null, function (p) {
+    fillPicker(pi, followInit() ? '下枠に足すものを選ぶ（足した分、口数が増えます）' : '下枠に足すものを選ぶ（足した分、ほかの下枠が減ります）', null, function (p) {
       var others = pt.filler.reduce(function (s, x) { return s + (x.p.id === p.id ? 0 : x.n); }, 0);
-      var max = Math.min(fillAvail(pt, p), others);
-      if (max <= 0) { alert('減らせる下枠がないので足せません'); return; }
+      var max = followInit() ? fillAvail(pt, p) : Math.min(fillAvail(pt, p), others);
+      if (max <= 0) { alert(followInit() ? 'この商品は在庫がもうありません' : '減らせる下枠がないので足せません（口数を中身に合わせる設定にすると足せます）'); return; }
       askCount('「' + p.name + '」を下枠に足す', 1, max, function (n) {
         var ex = pt.filler.find(function (x) { return x.p.id === p.id; });
         var tgt = ex || { p: p, n: 0 }; if (!ex) pt.filler.push(tgt);
@@ -1161,11 +1177,11 @@
   function openFillEdit(pi, fi) {
     var pt = S.patterns[pi], f = pt.filler[fi];
     var others = pt.filler.reduce(function (s, x) { return s + (x === f ? 0 : x.n); }, 0);
-    var max = f.n + Math.min(fillAvail(pt, f.p), others);
+    var fol = followInit(), max = f.n + (fol ? fillAvail(pt, f.p) : Math.min(fillAvail(pt, f.p), others));
     var m = modal('<div class="mh">下枠「' + esc(f.p.name) + '」×' + f.n + '（原価 ' + yen(f.p.cost) + '）</div><div class="frm">' +
       '<label>枚数（1〜' + max + '）<input id="fn" type="number" min="1" max="' + max + '" value="' + f.n + '"></label>' +
-      '<div class="sm">' + (others ? '増やした分・減らした分は、ほかの下枠で合わせます（口数は' + pt.init + '口のまま）。' : '下枠がこれ1種類だけなので、枚数は変えられません。先に「＋下枠を足す」でほかのものを入れると、その分こちらが減ります。') + '</div></div>' +
-      '<div class="acts"><button class="ghost danger" data-rmf' + (others || pt.filler.length > 1 ? '' : ' disabled') + '>外す</button><button class="ghost" data-swf>ほかのものに入れ替える</button><button class="ghost" data-x>閉じる</button><button class="primary" data-ok>枚数を変える</button></div>');
+      '<div class="sm">' + (fol ? '増やした分・減らした分だけ、口数も変わります（今 ' + pt.init + '口）。' : others ? '増やした分・減らした分は、ほかの下枠で合わせます（口数は' + pt.init + '口のまま）。' : '下枠がこれ1種類だけなので、枚数は変えられません。先に「＋下枠を足す」でほかのものを入れると、その分こちらが減ります。') + '</div></div>' +
+      '<div class="acts"><button class="ghost danger" data-rmf' + (fol || others || pt.filler.length > 1 ? '' : ' disabled') + '>外す</button><button class="ghost" data-swf>ほかのものに入れ替える</button><button class="ghost" data-x>閉じる</button><button class="primary" data-ok>枚数を変える</button></div>');
     m.querySelector('[data-x]').onclick = function () { m.remove(); };
     m.querySelector('[data-ok]').onclick = function () {
       var k = Math.max(1, Math.min(max, Math.round(Number(m.querySelector('#fn').value) || f.n)));
@@ -1274,7 +1290,7 @@
     var PAGE = 12;
     var cap = pt.rev * (L.costMax || 1) - pt.cost; // 上限まであといくら（下枠1枚分は戻る）
     var m = modal('<div class="mh">' + esc(pt.name) + ' に' + (fixedRole === 'ラストワン' ? 'ラストワン賞を入れる' : '当たりを足す') + '</div>' +
-      '<div class="sm">足すと、下枠が1枚減ります（口数は' + pt.init + '口のまま）。今の原価率 ' + pct(pt.costr) + '／上限 ' + pct(L.costMax) + '。種類は「' + esc(L.label) + '」の順に並べています。</div>' +
+      '<div class="sm">' + (fixedRole === 'ラストワン' ? 'ラストワン賞は口数に入りません。' : followInit() ? '足すと、口数が1口増えます（下枠は減りません）。' : '足すと、下枠が1枚減ります（口数は' + pt.init + '口のまま）。') + '今の原価率 ' + pct(pt.costr) + '／上限 ' + pct(L.costMax) + '。種類は「' + esc(L.label) + '」の順に並べています。</div>' +
       '<div class="srch"><input id="q" placeholder="カード名・BOX名で探す"><button class="ghost" id="qs">探す</button><button class="ghost" data-psa>PSAだけ</button></div><div id="qr"></div>' +
       groups.map(function (g, gi) { return '<div class="mh2' + (g.other ? ' s' : '') + '">' + esc(g.title) + '　<span class="cs">' + g.list.length + '件</span></div><div id="g' + gi + '"></div>'; }).join('') +
       '<div class="acts"><button class="ghost" data-x>閉じる</button></div>');
@@ -1329,6 +1345,7 @@
         '<div class="kpi"><div><b>' + pct(pt.costr) + '</b><span>原価率' + (rawCost(pt) != null ? '（仮の原価で計算）' : '') + '</span></div><div><b>' + yen(pt.rev - pt.cost) + '</b><span>粗利（完売時）' + (rawCost(pt) != null ? '（仮の原価で計算）' : '') + '</span></div><div><b>' + nHit + '枚' + (hasLast ? '＋ラストワン' : '') + '</b><span>当たり</span></div></div>' +
         (rawCost(pt) != null ? '<div class="kpi kpiraw"><div><b>' + pct(rawCost(pt) / pt.rev) + '</b><span>原価率（マイカの原価のまま）</span></div><div><b>' + yen(pt.rev - rawCost(pt)) + '</b><span>粗利（マイカの原価のまま）</span></div><div><b>' + yen(pt.cost - rawCost(pt)) + '</b><span>仮で足している原価</span></div></div>' : '') +
         (pt.edited ? '<div class="edited">入れ替え済み</div>' : '') + lowCostNote(pt) +
+        initRowHTML(pt, i, nHit, fN) +
         '<div class="addrow"><button class="ghost" data-add="' + i + '">＋ 当たりを足す</button></div>' + // 当たりの一覧の上に（下までスクロールしなくていいように）
         sec('大当たり', ['TOP', '大当たり']) + sec('中当たり', ['中当たり', '当たり']) + sec('小当たり', ['小当たり']) + sec('ラストワン賞', ['ラストワン'], 'ラストワン') +
         '<div class="sec"><div class="sech">下枠<span>' + fN + '口（1口平均 原価' + yen(fC / Math.max(fN, 1)) + (pt.L.fill.single ? '・マスタ' + yen(pt.L.fill.single) + '以上の' + fillKindName(pt.L) : '') + '）　押すと枚数の変更・入れ替え・外すができます</span></div><div class="cards">' +
@@ -1341,7 +1358,29 @@
     }).join('') + '</div>';
   }
 
+  // 口数の行：今の口数と内訳、決め方の切り替え。中身と口数が合わないときは赤く出して、保存・承認を止める
+  function initRowHTML(pt, i, nHit, fN) {
+    var fol = followInit(), g = initGap(pt);
+    return '<div class="initrow"><span class="il">口数 <b>' + pt.init + '口</b>（当たり ' + nHit + '＋下枠 ' + fN + '）</span>' +
+      '<label><input type="radio" name="im' + i + '" data-im="follow"' + (fol ? ' checked' : '') + '>当たり・下枠を足したら口数も増やす</label>' +
+      '<label><input type="radio" name="im' + i + '" data-im="fixed"' + (fol ? '' : ' checked') + '>口数は固定（下枠で合わせる）</label></div>' +
+      (g ? '<div class="gapw">⚠️ 中身が' + (g > 0 ? g + '口 足りません' : (-g) + '口 多すぎます') + '（口数 ' + pt.init + '口に対して、当たり ' + nHit + '＋下枠 ' + fN + '＝' + (nHit + fN) + '）。このままでは一時保存・承認依頼はできません。' +
+        '<div class="gapb"><button class="ghost" data-fit="' + i + '">口数を ' + (nHit + fN) + '口にする</button>' + (g > 0 ? '<button class="ghost" data-fadd="' + i + '">＋ 下枠を足す</button>' : '') + '</div></div>' : '');
+  }
   function bindPatternButtons() {
+    // 提案が出ているときに口数の欄を変えたら、出ている案の口数をその場で変える（当たりはそのまま、下枠で増減）
+    ['init', 'finit', 'vi', 'ki'].forEach(function (id) {
+      var el = root.querySelector('#' + id); if (!el || !(S.patterns || []).length) return;
+      el.onchange = function () {
+        var v = Math.round(Number(el.value)); if (!(v > 0)) return;
+        var minHit = Math.max.apply(null, S.patterns.map(function (pt) { return pt.hits.reduce(function (s, h) { return s + (h.role === 'ラストワン' ? 0 : h.n); }, 0); }));
+        if (v < minHit) { alert('当たりが ' + minHit + '口あるので、口数はそれより少なくできません'); el.value = S.patterns[0].init; return; }
+        S.patterns.forEach(function (pt) { changeInit(pt, v); });
+        renderMake();
+      };
+    });
+    root.querySelectorAll('[data-im]').forEach(function (b) { b.onchange = function () { setFollowInit(b.dataset.im === 'follow'); renderMake(); }; });
+    root.querySelectorAll('[data-fit]').forEach(function (b) { b.onclick = function () { var pt = S.patterns[Number(b.dataset.fit)]; setInit(pt, slotsOf(pt)); recalc(pt); renderMake(); }; });
     root.querySelectorAll('[data-detail]').forEach(function (b) { b.onclick = function () { showDetail(S.patterns[Number(b.dataset.detail)]); }; });
     root.querySelectorAll('[data-keep]').forEach(function (b) { b.onclick = function () { keepPattern(S.patterns[Number(b.dataset.keep)]); }; });
     bindKept();
@@ -1374,6 +1413,7 @@
   function needsApproval(pt) { return !!(APPROVAL_URL && pt.L && pt.L.free); }   // 任意の金額：承認が必須
   function canApprove(pt) { return !!APPROVAL_URL; }                              // 本部ルール：承認は任意（依頼してもしなくてもよい）
   function saveButtons(pt, i) {
+    if (initGap(pt)) return '<button class="primary" disabled title="中身と口数が合っていません">口数と中身を合わせてください</button>';
     var a = pt.appr, save = '<button class="primary" data-save="' + i + '">マイカに一時保存</button>';
     if (!canApprove(pt)) return save;
     if (!needsApproval(pt)) {
@@ -1494,6 +1534,7 @@
     };
   }
   function requestApproval(pt, onDone) {
+    if (initGap(pt)) { alert('中身（当たり＋下枠）と口数が合っていません。口数を合わせてから依頼してください'); return; }
     var last = ''; try { last = localStorage.getItem('ndk_oripa_requester') || ''; if (/テスト|Claude/i.test(last)) { last = ''; localStorage.removeItem('ndk_oripa_requester'); } } catch (e) { } // 試しで入れた名前は使わない
     var m = modal('<div class="mh">本部に承認を依頼しますか？</div><div class="frm">' +
       '<label>依頼する人の名前（必須） <input id="rq" value="' + esc(last) + '"></label>' +
@@ -1744,6 +1785,7 @@
   function defaultName(price) { return price.toLocaleString('ja-JP').replace(/,/g, '') + '円オリパ'; }
 
   function confirmSave(pt) {
+    if (initGap(pt)) { alert('中身（当たり＋下枠）と口数が合っていません。口数を合わせてから保存してください'); return; }
     var total = flatHits(pt.hits).concat(pt.filler).reduce(function (s, h) { return s + h.n; }, 0), nSet = pt.hits.filter(function (h) { return h.p.set; }).length;
     var m = modal('<div class="mh">マイカに一時保存しますか？</div>' +
       '<div class="frm"><label>商品名 <input id="nm" value="' + esc(pt.L && pt.L.vend ? pt.price + '円自販機オリパ' : defaultName(pt.price)) + '"></label>' +
@@ -2044,6 +2086,8 @@
       '.cd img{width:100%;height:100%;object-fit:contain;background:#fff}',
       '.cd.big{width:150px}.cd.big .nm{font-size:12px;font-weight:700}',
       '.noimg{font-size:10px;color:#666;padding:4px;text-align:center}',
+      '.initrow{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px;background:#f6f5f2;border-radius:8px;padding:6px 10px}.initrow .il b{font-size:16px}.initrow label{display:flex;align-items:center;gap:4px;cursor:pointer}',
+      '.gapw{background:#fdecec;border:2px solid #c8102e;color:#8a0c1f;font-weight:700;border-radius:9px;padding:8px 12px;font-size:13px}.gapb{display:flex;gap:8px;margin-top:6px}',
       '.cnt{position:absolute;right:3px;bottom:3px;background:#1d1d22;color:#fff;font-size:17px;font-weight:900;padding:2px 8px;border-radius:7px;line-height:1.3}', // 枠ごとの口数（×2など）を大きく
       '.role{position:absolute;left:3px;top:3px;font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;background:#fff;color:#1d1d22;border:1px solid #ccc}',
       '.r-TOP{background:#e8c23a;border-color:#e8c23a}.r-大当たり{background:#c8102e;color:#fff;border-color:#c8102e}.r-ラストワン{background:#1d6b3a;color:#fff;border-color:#1d6b3a}',
